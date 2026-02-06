@@ -11,16 +11,13 @@
 #include <ESPAsyncWebServer.h>
 #include <Arduino.h>
 #include <LittleFS.h>
-#include <DNSServer.h>
 
-// Access Point Configuration
-const char* ap_ssid = "MagicBand-Controller";
-const char* ap_password = "magicband123";
+// WiFi Configuration - Update these with your network credentials
+const char* wifi_ssid = "YOUR_WIFI_SSID";
+const char* wifi_password = "YOUR_WIFI_PASSWORD";
 
 BLEAdvertising *pAdvertising;
 AsyncWebServer server(80);
-const byte DNS_PORT = 53;
-DNSServer dnsServer;
 
 // Forward declarations
 void broadcastPacket(uint8_t* data, size_t length);
@@ -69,40 +66,41 @@ void setup() {
   pAdvertising->setMinInterval(0x20);
   pAdvertising->setMaxInterval(0x40);
   
-  // Set up WiFi Access Point
-  WiFi.softAP(ap_ssid, ap_password);
-  IPAddress IP = WiFi.softAPIP();
+  // Connect to WiFi network
+  WiFi.mode(WIFI_STA); 
+  WiFi.begin(wifi_ssid, wifi_password);
+  Serial.print("Connecting to WiFi");
+
+  // Wait until connected with timeout
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+      delay(500);
+      Serial.print(".");
+      attempts++;
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWiFi Connected!");
+    Serial.print("SSID: ");
+    Serial.println(wifi_ssid);
+    Serial.print("IP Address: ");
+    Serial.println(WiFi.localIP());
+    Serial.println("\nAccess the web interface at:");
+    Serial.print("http://");
+    Serial.println(WiFi.localIP());
+  } else {
+    Serial.println("\nFailed to connect to WiFi!");
+    Serial.println("Please check your credentials and try again.");
+    return;
+  }
   
   Serial.println("BLE Initialized.");
-  Serial.println("WiFi AP Started!");
-  Serial.print("SSID: ");
-  Serial.println(ap_ssid);
-  Serial.print("Password: ");
-  Serial.println(ap_password);
-  Serial.print("IP Address: ");
-  Serial.println(IP);
-  Serial.println("\nConnect to the WiFi network and go to:");
-  Serial.print("http://");
-  Serial.println(IP);
 
-  // Start DNS server for captive portal
-  dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
-  Serial.println("DNS server started for captive portal.");
-  
   // Set up web server routes
   server.serveStatic("/", LittleFS, "/");
+  
   // Redirect any unknown URL to index.html
   server.onNotFound([](AsyncWebServerRequest *request){
-    // Check if it’s a captive portal detection URL
-    String host = request->host();
-    if (host.indexOf("clients3.google.com") != -1 ||
-        host.indexOf("captive.apple.com") != -1 ||
-        host.indexOf("connectivitycheck.gstatic.com") != -1) {
-      request->redirect("http://" + WiFi.softAPIP().toString());
-      return;
-    }
-
-    // Serve index.html for any other unknown URL
     request->send(LittleFS, "/index.html", "text/html");
   });
 
@@ -186,7 +184,7 @@ void setup() {
     request->send(200, "text/plain", "OK");
   });
   
-  // when running in a captive portal, the domain is wrong, so allow CORS here
+  // Allow CORS for web interface
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -196,7 +194,8 @@ void setup() {
 }
 
 void loop() {
-    dnsServer.processNextRequest();
+    // No DNS server processing needed in station mode
+    delay(100);
 }
 
 
