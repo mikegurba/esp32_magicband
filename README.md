@@ -61,7 +61,7 @@ Or use the PlatformIO tasks in VS Code:
 - The ESP32 connects to your WiFi network in station mode.
 - The web server serves files from LittleFS.
 - The UI sends POST requests to `/command` with parameters to build manufacturer data packets.
-- The firmware creates BLE advertisement manufacturer data and broadcasts for ~2 seconds.
+- The firmware creates BLE advertisement manufacturer data and broadcasts color/effect commands for up to ~10 seconds. Ping commands remain at ~5 seconds.
 
 ## Web API
 

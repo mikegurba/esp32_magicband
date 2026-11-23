@@ -18,9 +18,13 @@ const char* wifi_password = "YOUR_WIFI_PASSWORD";
 
 BLEAdvertising *pAdvertising;
 AsyncWebServer server(80);
+const uint32_t ADVERTISING_DURATION_MS = 5000;
+const uint32_t EFFECT_ADVERTISING_DURATION_MS = 10000;
+uint32_t advertisingStopAt = 0;
+bool advertisingActive = false;
 
 // Forward declarations
-void broadcastPacket(uint8_t* data, size_t length);
+void broadcastPacket(uint8_t* data, size_t length, uint32_t durationMs = ADVERTISING_DURATION_MS);
 void sendPingCommand();
 void sendSingleColorPalette(uint8_t color, uint8_t timing, uint8_t vibration);
 void handleRoot();
@@ -132,7 +136,7 @@ void setup() {
         else if (color == "pink") colorCode = COLOR_PINK;
 
         uint8_t packet[] = {0x83,0x01,0xE9,0x05,0x00,0x2E,0x0E,(uint8_t)(0xE0|(colorCode&0x1F)),(uint8_t)(0xB0|(vib&0x0F))};
-        broadcastPacket(packet, sizeof(packet));
+        broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
     }
     else if (action == "rainbow") {
         uint8_t c1 = request->hasParam("c1", true) ? request->getParam("c1", true)->value().toInt() : COLOR_YELLOW_ORANGE;
@@ -147,7 +151,7 @@ void setup() {
             (uint8_t)(0xA0|(c3&0x1F)),(uint8_t)(0xA0|(c4&0x1F)),(uint8_t)(0xA0|(c5&0x1F)),
             (uint8_t)(0xB0|(vib&0x0F))
         };
-        broadcastPacket(packet, sizeof(packet));
+        broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
     }
     else if (action == "dual") {
         uint8_t c1 = request->hasParam("c1", true) ? request->getParam("c1", true)->value().toInt() : COLOR_YELLOW_ORANGE;
@@ -158,7 +162,7 @@ void setup() {
             (uint8_t)(0x80|(c1&0x1F)),(uint8_t)(0x80|(c2&0x1F)),
             (uint8_t)(0xB0|(vib&0x0F))
         };
-        broadcastPacket(packet, sizeof(packet));
+        broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
     }
     else if (action == "circle") {
         uint8_t packet[] = {
@@ -166,7 +170,7 @@ void setup() {
             0x5C,0x5D,0x48,0xA5,0xD1,0x45,0x32,
             (uint8_t)(0xB0|(vib&0x0F))  // Changed from 0x00 to 0xB0
         };
-        broadcastPacket(packet, sizeof(packet));
+        broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
     }
     else if (action == "crossfade") {
         uint8_t c1 = request->hasParam("c1", true) ? request->getParam("c1", true)->value().toInt() : COLOR_RED;
@@ -178,7 +182,7 @@ void setup() {
             0x58,0xF4,0x48,0x82,0xD1,0x46,0x02,0x08,0xD0,0x65,0x00,
             (uint8_t)(0xB0|(vib&0x0F))
         };
-        broadcastPacket(packet, sizeof(packet));
+        broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
     }
 
     request->send(200, "text/plain", "OK");
@@ -194,8 +198,11 @@ void setup() {
 }
 
 void loop() {
-    // No DNS server processing needed in station mode
-    delay(100);
+  if (advertisingActive && static_cast<int32_t>(millis() - advertisingStopAt) >= 0) {
+    pAdvertising->stop();
+    advertisingActive = false;
+  }
+  delay(10);
 }
 
 
@@ -210,7 +217,7 @@ void sendSingleColorPalette(uint8_t color, uint8_t timing, uint8_t vibration) {
     (uint8_t)(0xB0 | (vibration & 0x0F))
   };
   
-  broadcastPacket(packet, sizeof(packet));
+  broadcastPacket(packet, sizeof(packet), EFFECT_ADVERTISING_DURATION_MS);
 }
 
 void sendPingCommand() {
@@ -221,7 +228,7 @@ void sendPingCommand() {
   broadcastPacket(packet, sizeof(packet));
 }
 
-void broadcastPacket(uint8_t* data, size_t length) {
+void broadcastPacket(uint8_t* data, size_t length, uint32_t durationMs) {
   pAdvertising->stop();
   delay(10);
   
@@ -253,7 +260,6 @@ void broadcastPacket(uint8_t* data, size_t length) {
   Serial.println();
   
   pAdvertising->start();
-  delay(2000);
-  pAdvertising->stop();
-  delay(10);
+  advertisingStopAt = millis() + durationMs;
+  advertisingActive = true;
 }
